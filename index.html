@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>渠道消耗分布 · 2026-05-28</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', sans-serif;
+    background: #F4F7FB;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+  }
+  .card {
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 36px 40px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+    max-width: 860px;
+    width: 100%;
+  }
+  .card-header {
+    margin-bottom: 28px;
+  }
+  .card-header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #1a2b3c;
+  }
+  .card-header p {
+    font-size: 13px;
+    color: #8a9ab0;
+    margin-top: 4px;
+  }
+  .chart-layout {
+    display: flex;
+    gap: 40px;
+    align-items: center;
+  }
+  .pie-wrap {
+    flex-shrink: 0;
+    position: relative;
+  }
+  svg.pie {
+    display: block;
+  }
+  .legend {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    transition: background 0.15s;
+    cursor: default;
+  }
+  .legend-item:hover {
+    background: #F4F7FB;
+  }
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .legend-name {
+    font-size: 13px;
+    color: #2d3e50;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .legend-pct {
+    font-size: 13px;
+    font-weight: 600;
+    color: #2d3e50;
+    min-width: 40px;
+    text-align: right;
+  }
+  .legend-amt {
+    font-size: 11.5px;
+    color: #8a9ab0;
+    min-width: 70px;
+    text-align: right;
+  }
+  .total-line {
+    border-top: 1px solid #EEF2F7;
+    margin-top: 8px;
+    padding-top: 10px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #8a9ab0;
+  }
+  .total-line strong {
+    color: #2d3e50;
+    font-weight: 600;
+  }
+  /* Tooltip */
+  .tooltip {
+    position: fixed;
+    background: #1a2b3c;
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 999;
+    white-space: nowrap;
+    line-height: 1.6;
+  }
+  .tooltip.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="card-header">
+    <h1>📊 渠道消耗分布</h1>
+    <p>日期：2026-05-28 &nbsp;·&nbsp; 单位：元（原始数据为分）</p>
+  </div>
+  <div class="chart-layout">
+    <div class="pie-wrap">
+      <svg class="pie" id="pieChart" width="260" height="260" viewBox="0 0 260 260"></svg>
+    </div>
+    <div>
+      <div class="legend" id="legend"></div>
+      <div class="total-line">
+        总消耗 <strong id="totalAmt"></strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const raw = [
+  { name: "自营渠道",      amount: 52976000 },
+  { name: "360软管banner", amount: 21203000 },
+  { name: "百度投放",      amount: 6201000  },
+  { name: "360搜索3",      amount: 5789000  },
+  { name: "360品专",       amount: 5083000  },
+  { name: "百度品专",      amount: 2615000  },
+  { name: "联想软件商店",  amount: 1650000  },
+  { name: "顺网网吧",      amount: 1599100  },
+  { name: "2345_软件管家", amount: 1384000  },
+  { name: "360信息流",     amount: 1178000  },
+];
+
+// Muted pastel palette
+const colors = [
+  "#5B9BD5", "#70AD47", "#F4A460", "#9DC3E6",
+  "#A9D18E", "#FFD966", "#F4B183", "#C9C9C9",
+  "#7FBBDB", "#B4A7D6"
+];
+
+const total = raw.reduce((s, d) => s + d.amount, 0);
+const data = raw.map((d, i) => ({
+  ...d,
+  pct: d.amount / total,
+  color: colors[i % colors.length],
+  amountYuan: (d.amount / 100).toFixed(0)
+}));
+
+// Draw pie
+const svg = document.getElementById("pieChart");
+const cx = 130, cy = 130, r = 110, innerR = 52;
+let startAngle = -Math.PI / 2;
+
+const tooltip = document.getElementById("tooltip");
+
+function polarToCart(cx, cy, r, angle) {
+  return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+}
+
+data.forEach((d, i) => {
+  const sweep = d.pct * 2 * Math.PI;
+  const endAngle = startAngle + sweep;
+  const [x1, y1] = polarToCart(cx, cy, r, startAngle);
+  const [x2, y2] = polarToCart(cx, cy, r, endAngle);
+  const [ix1, iy1] = polarToCart(cx, cy, innerR, startAngle);
+  const [ix2, iy2] = polarToCart(cx, cy, innerR, endAngle);
+  const largeArc = sweep > Math.PI ? 1 : 0;
+
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const dStr = [
+    `M ${x1} ${y1}`,
+    `A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2}`,
+    `L ${ix2} ${iy2}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${ix1} ${iy1}`,
+    "Z"
+  ].join(" ");
+
+  path.setAttribute("d", dStr);
+  path.setAttribute("fill", d.color);
+  path.setAttribute("stroke", "#fff");
+  path.setAttribute("stroke-width", "2");
+  path.style.cursor = "pointer";
+  path.style.transition = "opacity 0.15s";
+
+  path.addEventListener("mouseenter", function(e) {
+    this.style.opacity = "0.8";
+    tooltip.innerHTML = `<strong>${d.name}</strong><br>${formatYuan(d.amount)} &nbsp; ${(d.pct*100).toFixed(1)}%`;
+    tooltip.classList.add("show");
+  });
+  path.addEventListener("mousemove", function(e) {
+    tooltip.style.left = (e.clientX + 14) + "px";
+    tooltip.style.top  = (e.clientY - 10) + "px";
+  });
+  path.addEventListener("mouseleave", function() {
+    this.style.opacity = "1";
+    tooltip.classList.remove("show");
+  });
+
+  svg.appendChild(path);
+  startAngle = endAngle;
+});
+
+// Center label
+const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+txt.setAttribute("x", cx); txt.setAttribute("y", cy - 6);
+txt.setAttribute("text-anchor", "middle");
+txt.setAttribute("font-size", "12"); txt.setAttribute("fill", "#8a9ab0");
+txt.setAttribute("font-family", "system-ui, sans-serif");
+txt.textContent = "总消耗";
+svg.appendChild(txt);
+
+const txt2 = document.createElementNS("http://www.w3.org/2000/svg", "text");
+txt2.setAttribute("x", cx); txt2.setAttribute("y", cy + 14);
+txt2.setAttribute("text-anchor", "middle");
+txt2.setAttribute("font-size", "15"); txt2.setAttribute("fill", "#1a2b3c");
+txt2.setAttribute("font-weight", "700");
+txt2.setAttribute("font-family", "system-ui, sans-serif");
+txt2.textContent = formatYuan(total);
+svg.appendChild(txt2);
+
+function formatYuan(fen) {
+  const yuan = fen / 100;
+  if (yuan >= 10000) return (yuan / 10000).toFixed(1) + "万";
+  return yuan.toLocaleString("zh-CN");
+}
+
+// Legend
+const legendEl = document.getElementById("legend");
+data.forEach(d => {
+  const item = document.createElement("div");
+  item.className = "legend-item";
+  item.innerHTML = `
+    <div class="legend-dot" style="background:${d.color}"></div>
+    <div class="legend-name">${d.name}</div>
+    <div class="legend-pct">${(d.pct*100).toFixed(1)}%</div>
+    <div class="legend-amt">${formatYuan(d.amount)}</div>
+  `;
+  legendEl.appendChild(item);
+});
+
+// Total
+document.getElementById("totalAmt").textContent = formatYuan(total) + " 元";
+</script>
+</body>
+</html>
